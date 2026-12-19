@@ -2,7 +2,7 @@
 
 An agentic assistant that helps me run my own job search: it finds and ranks roles, tailors a CV and cover letter to a job description, and tracks applications. I'm building it to use it myself, and to show how I design, test and ship an LLM system end to end.
 
-> Status: early. Day 1 is the skeleton (FastAPI + tests). See the roadmap below.
+> Status: early. Slice 1 (job analysis with an LLM) is in. See the roadmap below.
 
 ## What it will do
 
@@ -26,6 +26,7 @@ An agentic assistant that helps me run my own job search: it finds and ranks rol
 ## Roadmap
 
 - [x] Skeleton: FastAPI app, `/health`, tests
+- [x] Jobs API (in memory) + slice 1: analyse a job against my profile (LangGraph + Claude Haiku)
 - [ ] Agent with 3 tools running locally (end of January)
 - [ ] MCP server + eval suite in CI (mid February)
 - [ ] Production hardening, public demo, video (end of February)
@@ -42,12 +43,26 @@ The demo will be public, so it has to be safe to leave running. Planned before l
 
 ## How I use AI on this project
 
-I write the core myself: the agent graph, the tools, the MCP server, retrieval and the eval harness. AI assistance is used for scaffolding (CI, Dockerfile, Terraform, UI), and every line is reviewed. My rule: nothing gets committed that I can't explain.
+I build with an AI coding assistant, the way many teams now work, and I own the result. The project is built in vertical slices; after each slice I review the code, explain how it works without notes, and make changes by hand. One of the agent's tools is written entirely by me from scratch. My rule: nothing stays in `main` that I can't explain.
 
 ## Run locally
 
 ```bash
 uv sync
-uv run pytest
-uv run uvicorn copilot.main:app --reload   # then open http://localhost:8000/health
+uv run pytest                      # no API key needed, the LLM is faked
+cp .env.example .env               # add your ANTHROPIC_API_KEY
+cp data/profile.example.md data/profile.md   # describe yourself
+uv run uvicorn copilot.main:app --reload --env-file .env
 ```
+
+Then open http://localhost:8000/docs, create a job with `POST /jobs` and call `POST /jobs/{id}/analyze`.
+
+## How job analysis works
+
+```
+job text ──► extract_requirements ──► score_match ──► JSON
+              (structured output:      (requirements +
+               JobRequirements)          profile ► MatchResult)
+```
+
+Two LLM calls, each forced into a Pydantic schema with structured output, so the API always returns valid, typed JSON. The graph takes the chat model as an argument, which keeps the provider swappable and lets tests run with a fake model.
